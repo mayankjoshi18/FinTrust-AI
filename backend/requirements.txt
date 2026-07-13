@@ -1,0 +1,15 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+python-multipart
+passlib[bcrypt]
+python-jose[cryptography]
+PyJWT
+pdfplumber
+python-docx
+langchain-text-splitters
+chromadb
+google-genai
+pydantic-settings
+pytest
+httpx
