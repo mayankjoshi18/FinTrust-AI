@@ -6,7 +6,7 @@ from datetime import datetime
 
 from app.db.database import get_db
 from app.db import models
-from app.core.deps import get_current_admin
+from app.core.deps import get_current_admin, hash_password
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -151,7 +151,7 @@ def seed_admin(
     One-time endpoint to create the admin account.
     Should be called once, then protected or removed.
     """
-    from app.core.deps import hash_password
+
     existing = db.query(models.User).filter(models.User.email == email).first()
     if existing:
         raise HTTPException(status_code=400, detail="Email already exists.")

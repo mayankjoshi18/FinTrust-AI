@@ -6,6 +6,7 @@ passlib[bcrypt]
 python-jose[cryptography]
 PyJWT
 pdfplumber
+pymupdf
 python-docx
 langchain-text-splitters
 chromadb
@@ -13,3 +14,4 @@ google-genai
 pydantic-settings
 pytest
 httpx
+deepeval

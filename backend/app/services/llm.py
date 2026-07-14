@@ -47,6 +47,36 @@ def _get_client() -> genai.Client:
     return _genai_client
 
 
+def caption_image(image_bytes: bytes, mime_type: str = "image/png") -> str:
+    """
+    Generate a financial-analyst caption for an image (chart, table, diagram).
+    Uses gemini-2.0-flash which supports multimodal (vision) input.
+    Returns a plain-text description to be injected into the document text stream.
+    Falls back to empty string on any error so the upload never fails.
+    """
+    try:
+        from google.genai import types as genai_types
+        client = _get_client()
+        prompt = (
+            "You are a senior financial analyst reviewing a document. "
+            "Describe the following image in 2-4 sentences, focusing on: "
+            "the type of visual (chart, table, diagram, logo, photo), "
+            "key financial figures, trends, labels, axes, or data points visible. "
+            "If it is a decorative image or logo with no financial content, say 'Decorative image with no financial data.' "
+            "Be concise and factual."
+        )
+        response = client.models.generate_content(
+            model="gemini-2.0-flash",
+            contents=[
+                genai_types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
+                prompt,
+            ],
+        )
+        return response.text.strip()
+    except Exception:
+        return ""
+
+
 def _safe_generate(prompt: str) -> str:
     """
     Generate content with automatic model fallback.

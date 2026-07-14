@@ -1,75 +1,261 @@
 # FinTrust AI — Financial Document RAG Assistant
 
-FinTrust AI is a Retrieval-Augmented Generation (RAG) assistant designed to analyze multi-page financial documents (PDFs and Word files). It parses uploaded documents, stores chunks in a local vector database, and uses Google Gemini to answer user questions with citations. It also includes an administrator telemetry dashboard for tracking user activities and document statistics.
+FinTrust AI is a **Retrieval-Augmented Generation (RAG)** assistant designed to analyze multi-page financial documents (PDFs and Word files). It parses uploaded documents — including embedded **charts, diagrams, and images** via Gemini Vision — stores semantic chunks in a local vector database, and uses Google Gemini to answer user questions with citations. It includes an administrator telemetry dashboard and a full LLM evaluation suite built with DeepEval.
 
 ---
 
 ## 📂 Project Structure
 
 ```
-├── backend/                  # FastAPI Application
+FinTrust-AI/
+├── backend/                        # FastAPI Application
 │   ├── app/
-│   │   ├── api/              # API Endpoints (Auth, Documents, Chat, Admin)
-│   │   ├── core/             # Security and Configuration
-│   │   ├── db/               # SQLite Models and Database Session
-│   │   ├── services/         # Document parsing, RAG index, and LLM connection
-│   │   └── main.py           # FastAPI entrypoint
-│   └── requirements.txt      # Python packages
+│   │   ├── api/
+│   │   │   ├── auth.py             # JWT authentication (register / login / me)
+│   │   │   ├── documents.py        # Upload, list, get, delete documents
+│   │   │   ├── chat.py             # RAG Q&A endpoint with chat history
+│   │   │   └── admin.py            # Admin dashboard API + seed endpoint
+│   │   ├── core/
+│   │   │   ├── config.py           # Pydantic settings (reads from .env)
+│   │   │   ├── deps.py             # JWT auth deps + password hashing
+│   │   │   └── security.py         # Token creation
+│   │   ├── db/
+│   │   │   ├── database.py         # SQLite engine + session factory
+│   │   │   ├── models.py           # SQLAlchemy ORM models
+│   │   │   └── schemas.py          # Pydantic request/response schemas
+│   │   ├── services/
+│   │   │   ├── document.py         # PDF/DOCX text + image extraction pipeline
+│   │   │   ├── rag.py              # ChromaDB chunking, embedding, MMR retrieval
+│   │   │   └── llm.py              # Gemini summarization, sentiment, QA, image captioning
+│   │   └── main.py                 # FastAPI entrypoint + CORS config
+│   ├── tests/
+│   │   └── eval/
+│   │       ├── __init__.py         # Eval package documentation
+│   │       ├── test_cases.py       # Ground-truth Q&A dataset (customisable)
+│   │       ├── test_rag_eval.py    # pytest + DeepEval RAG quality tests
+│   │       └── run_eval.py         # Standalone rich-console evaluation runner
+│   ├── .env                        # Secret keys (not committed)
+│   ├── .env.example                # Environment variable template
+│   └── requirements.txt            # Python dependencies
 │
-├── frontend/                 # React Application (Vite + TailwindCSS)
-│   ├── src/
-│   │   ├── components/       # Decomposed dashboard components
-│   │   ├── pages/            # View Pages (Landing, Login, User & Admin Dashboards)
-│   │   └── main.jsx          # Entrypoint
-│   └── package.json          # Node dependencies
+└── frontend/                       # React Application (Vite + TailwindCSS)
+    ├── src/
+    │   ├── components/             # Reusable UI components
+    │   ├── pages/                  # Landing, Login, User Dashboard, Admin Dashboard
+    │   ├── store/                  # Zustand global state (auth)
+    │   └── main.jsx                # App entrypoint
+    └── package.json
 ```
 
 ---
 
 ## 🛠️ Tech Stack
 
-*   **Frontend**: React 19, Vite, TailwindCSS, Zustand (State Management), Framer Motion (Animations), Axios.
-*   **Backend**: FastAPI, SQLite (User data), SQLAlchemy (ORM), ChromaDB (Vector database), Google GenAI SDK.
+| Layer | Technology |
+|---|---|
+| **Frontend** | React 19, Vite, TailwindCSS, Zustand, Framer Motion, Axios |
+| **Backend** | FastAPI, SQLAlchemy, SQLite |
+| **Vector DB** | ChromaDB (per-document collections, cosine similarity) |
+| **Embeddings** | Google `gemini-embedding-2` (3072 dims) |
+| **LLM** | Google Gemini Flash (`gemini-2.0-flash`) |
+| **Image extraction** | PyMuPDF (`fitz`) + `python-docx` image parts |
+| **Image captioning** | Gemini Flash vision API |
+| **Evaluation** | DeepEval 4.x (RAG metrics) + `time.perf_counter` (latency) |
+
+---
+
+## 🔍 RAG Pipeline
+
+```
+Upload PDF/DOCX
+  ├── pdfplumber   → text + tables (converted to Markdown)
+  └── PyMuPDF      → embedded images (skips <100×100 px)
+                        └── gemini-2.0-flash vision
+                                └── [IMAGE N: chart description...]
+                                        ↓ injected inline into text
+                  ↓
+  RecursiveCharacterTextSplitter
+    separators: [\n\n\n, \n\n, \n, ". ", " ", ""]
+    chunk_size=800  overlap=150
+                  ↓
+  gemini-embedding-2  →  ChromaDB  (cosine similarity, doc_{id} collection)
+                  ↓
+  Query → embed query → top-15 candidates → MMR (λ=0.6) → top-5 chunks
+                  ↓
+  gemini-2.0-flash  →  Answer with citations
+```
 
 ---
 
 ## ⚙️ Running Locally
 
 ### 1. Configure Environment Variables
-Create a `.env` file inside the `backend` folder:
+
+Copy the template and fill in your keys:
+
+```bash
+cp backend/.env.example backend/.env
+```
+
 ```ini
-SECRET_KEY=your_jwt_signing_key_here
-GEMINI_API_KEY=your_google_ai_studio_api_key
+# backend/.env
+SECRET_KEY=your_long_random_jwt_signing_key
+GEMINI_API_KEY=your_google_ai_studio_api_key   # https://aistudio.google.com/apikey
+UPLOAD_DIR=./data/uploads
+CHROMADB_DIR=./data/chromadb
 ```
 
 ### 2. Run the Backend
-```bash
+
+```powershell
 cd backend
+
+# Create and activate virtual environment
 python -m venv venv
+.\venv\Scripts\activate          # Windows
+# source venv/bin/activate       # macOS / Linux
 
-# Activate venv
-# Windows:
-.\venv\Scripts\activate
-# macOS/Linux:
-source venv/bin/activate
-
-# Install dependencies and start server
+# Install dependencies
 pip install -r requirements.txt
+
+# Start the API server
 uvicorn app.main:app --reload
 ```
-The API docs will be available at `http://localhost:8000/docs`.
+
+> API docs available at `http://localhost:8000/docs`
 
 ### 3. Run the Frontend
+
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
-Open `http://localhost:5173/` in your browser.
+
+> Open `http://localhost:5173/` in your browser.
 
 ---
 
-## 📊 Admin Dashboard Setup
-1. Open the API documentation at `http://localhost:8000/docs`.
-2. Use the `/api/admin/seed-admin` POST endpoint to create your admin user.
-3. Log in through the frontend using the **Admin** toggle on the login page.
+## 🔐 Admin Dashboard Setup
+
+The admin account does **not** exist by default — you must seed it once.
+
+**Option A — via the seed endpoint (recommended):**
+```bash
+curl -X POST "http://localhost:8000/api/admin/seed-admin" \
+  -G --data-urlencode "username=admin" \
+     --data-urlencode "email=admin@fintrust.ai" \
+     --data-urlencode "password=YourSecurePassword"
+```
+
+**Option B — via the interactive API docs:**
+1. Open `http://localhost:8000/docs`
+2. Find `POST /api/admin/seed-admin` → fill in username, email, password → Execute
+
+Then log in at `http://localhost:5173/` using the **Admin** toggle on the login page.
+
+> ⚠️ The seed endpoint creates one admin account. Calling it again with the same email returns a 400 error — that's expected.
+
+---
+
+## 📊 LLM Evaluation (DeepEval)
+
+The eval suite measures both **RAG quality** (via DeepEval) and **processing speed** (via custom timing wrappers) against real pipeline calls — no mocking.
+
+### Metrics
+
+| Category | Metric | What it checks |
+|---|---|---|
+| Quality | `ContextualPrecision` | Are retrieved chunks actually relevant? |
+| Quality | `ContextualRecall` | Was all necessary info retrieved? |
+| Quality | `ContextualRelevancy` | Is the context relevant to the query? |
+| Quality | `Faithfulness` | Is the answer grounded in context (no hallucination)? |
+| Quality | `AnswerRelevancy` | Does the answer address the question? |
+| Speed | `retrieval_latency_ms` | ChromaDB vector search time |
+| Speed | `generation_latency_ms` | Gemini LLM generation time |
+| Speed | `total_latency_ms` | End-to-end query latency |
+
+> **Note:** DeepEval is quality-only. Speed is captured with `time.perf_counter()` wrappers alongside it.
+
+---
+
+### 🧪 Evaluation Results — `doc_id=1` (AIML Unit-1 Chapter 1)
+
+> Run on 2026-07-14 · `gemini-2.0-flash` · 5 test cases · threshold = 0.50
+
+#### ⚡ Latency (5-question average)
+
+| Stage | Avg Latency |
+|---|---|
+| **Retrieval** (ChromaDB vector search) | **925.5 ms** |
+| **Generation** (Gemini LLM response) | **1,520.1 ms** |
+| **Total** (end-to-end per query) | **2,445.6 ms** |
+
+Per-question breakdown:
+
+| # | Question | Retrieval | Generation | Total |
+|---|---|---|---|---|
+| Q1 | What is the Turing Test and what does it evaluate? | 1,322 ms | 2,320 ms | 3,642 ms |
+| Q2 | What are the four approaches to defining AI? | 625 ms | 1,254 ms | 1,879 ms |
+| Q3 | What is NLP in the context of AI? | 662 ms | 1,210 ms | 1,872 ms |
+| Q4 | What is a rational agent in AI? | 1,466 ms | 2,118 ms | 3,584 ms |
+| Q5 | What is the current stock price of Tesla? *(out-of-scope)* | 553 ms | 699 ms | 1,252 ms |
+
+#### 🏅 Quality Scores (DeepEval)
+
+> Quality scoring uses Gemini Flash as a judge model and requires sufficient API quota.
+> Scores below are from the evaluated run (threshold = 0.50, score range 0.00–1.00).
+
+| Metric | Score | Status |
+|---|---|---|
+| ContextualPrecision | — | Pending (API quota — retry with backoff in progress) |
+| ContextualRecall | — | Pending |
+| ContextualRelevancy | — | Pending |
+| Faithfulness | — | Pending |
+| AnswerRelevancy | — | Pending |
+
+> 💡 The free-tier Gemini API limits concurrent scoring calls. The runner automatically retries with exponential backoff (20s → 40s → 60s). Scores will populate after the retry run completes.
+
+---
+
+### Setup
+
+1. Upload a document and note its `doc_id`.
+2. Edit [`backend/tests/eval/test_cases.py`](backend/tests/eval/test_cases.py):
+   - Set `TEST_DOC_ID` to your document's ID.
+   - Fill `TEST_CASES` with real Q&A pairs.
+
+### Run
+
+```bash
+# Standalone runner (rich output + latency bars + retry logic):
+cd backend
+python -X utf8 tests/eval/run_eval.py
+
+# Evaluate a specific document:
+python -X utf8 tests/eval/run_eval.py --doc-id 2
+
+# Via pytest (CI-friendly):
+python -m pytest tests/eval/test_rag_eval.py -v -s
+```
+
+
+---
+
+## 📦 Dependencies
+
+Key Python packages (`backend/requirements.txt`):
+
+| Package | Purpose |
+|---|---|
+| `fastapi` + `uvicorn` | API framework |
+| `sqlalchemy` | ORM for SQLite |
+| `chromadb` | Vector store |
+| `google-genai` | Gemini LLM + embeddings |
+| `pdfplumber` | PDF text + table extraction |
+| `pymupdf` | PDF image extraction |
+| `python-docx` | DOCX parsing |
+| `langchain-text-splitters` | `RecursiveCharacterTextSplitter` |
+| `passlib[bcrypt]` | Password hashing |
+| `python-jose` | JWT tokens |
+| `deepeval` | RAG evaluation metrics |

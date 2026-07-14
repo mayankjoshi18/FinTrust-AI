@@ -102,7 +102,18 @@ async def upload_document(
         raise HTTPException(status_code=400, detail=str(e))
 
     if not full_text.strip():
-        raise HTTPException(status_code=422, detail="Could not extract text from this file. It may be scanned/image-only.")
+        # For scanned PDFs, pdfplumber returns no text but PyMuPDF may have
+        # extracted image captions. Check for [IMAGE tag presence.
+        if "[IMAGE" not in full_text:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Could not extract any content from this file. "
+                    "If this is a scanned PDF, ensure the Gemini API key is set so "
+                    "image captions can be generated."
+                ),
+            )
+
 
     # Create DB record with "processing" status
     db_doc = models.Document(
