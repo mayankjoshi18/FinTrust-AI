@@ -37,20 +37,15 @@ from deepeval.metrics import (
     FaithfulnessMetric,
     AnswerRelevancyMetric,
 )
-from deepeval.models import GeminiModel
+
+from tests.eval.judge import FinTrustJudge
 
 from tests.eval.test_cases import TEST_DOC_ID, TEST_CASES
 
 # ─── DeepEval Judge Model ──────────────────────────────────────────────────────
-# DeepEval uses a judge LLM to score the metrics.
-# We use Gemini Flash (same API key already configured) as the judge.
+# Uses our FinTrustJudge which wraps _safe_generate with fallback logic.
 def _get_judge_model():
-    from app.core.config import get_settings
-    settings = get_settings()
-    return GeminiModel(
-        model="gemini-2.0-flash",
-        api_key=settings.GEMINI_API_KEY,
-    )
+    return FinTrustJudge()
 
 
 # ─── Metrics ──────────────────────────────────────────────────────────────────

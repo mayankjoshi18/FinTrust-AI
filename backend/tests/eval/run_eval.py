@@ -29,7 +29,7 @@ from deepeval.metrics import (
     FaithfulnessMetric,
     AnswerRelevancyMetric,
 )
-from deepeval.models import GeminiModel
+from tests.eval.judge import FinTrustJudge
 
 from tests.eval.test_cases import TEST_DOC_ID, TEST_CASES
 
@@ -43,11 +43,9 @@ def run_evaluation(doc_id: int):
 
     settings = get_settings()
 
-    # Judge model
-    judge = GeminiModel(
-        model="gemini-2.0-flash",
-        api_key=settings.GEMINI_API_KEY,
-    )
+    # Judge model — uses our existing _safe_generate with multi-model fallback.
+    # Avoids the 429/404 issues from DeepEval's built-in GeminiModel.
+    judge = FinTrustJudge()
 
     THRESHOLD = 0.5
     metrics = [
